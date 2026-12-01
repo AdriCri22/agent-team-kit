@@ -57,6 +57,7 @@ from datetime import datetime, timedelta, timezone
 import yaml
 
 from authz import permission_errors
+from layout import find_repo_root, resolve_state
 from paths import path_pattern
 
 # Ancla del sistema: el producto puede tener `agents/` en su raíz o llevar el sistema dentro de un
@@ -136,7 +137,14 @@ def spec_path(raw: str) -> pathlib.Path:
     given = pathlib.Path(raw)
     if given.is_absolute():
         return given
-    return given.resolve() if given.exists() else (PROJECT_ROOT / given).resolve()
+    if given.exists():
+        return given.resolve()
+    repo = find_repo_root(pathlib.Path.cwd())
+    if repo is not None:
+        stated = resolve_state(repo, raw)
+        if stated.exists():
+            return stated.resolve()
+    return (PROJECT_ROOT / given).resolve()
 
 
 def base_documents(role: str, spec: str) -> list[tuple[str, pathlib.Path]]:

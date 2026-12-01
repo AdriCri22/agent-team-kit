@@ -17,6 +17,10 @@ import unittest
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "agents" / "tools"))
+import authz  # noqa: E402
+import session  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ORCH = ROOT / "agents" / "tools" / "orch.py"
 BOARD = ROOT / "agents" / "tools" / "board.py"
@@ -24,6 +28,7 @@ BOARD = ROOT / "agents" / "tools" / "board.py"
 
 class LayoutCase:
     STATE = ""  # subcarpeta de estado; "" = clásico
+    PREFIXED = False  # los datos históricos usan rutas sin prefijo; True prueba la forma tolerada
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -35,12 +40,13 @@ class LayoutCase:
             (self.repo / ".agent-team.json").write_text(json.dumps({"state": self.STATE}), encoding="utf-8")
         for folder in ("docs/planning/tasks", "packets", "tickets", "specs", "memory"):
             (self.state / folder).mkdir(parents=True)
-        spec = f"{self.prefix}specs/f.spec.yaml"
-        (self.repo / spec).write_text(
+        ref = self.prefix if self.PREFIXED else ""
+        spec = f"{ref}specs/f.spec.yaml"
+        (self.state / "specs" / "f.spec.yaml").write_text(
             yaml.safe_dump({"status": "approved", "approved_by": ["product-owner"]}), encoding="utf-8"
         )
         task = {"task": "T-01", "title": "Tarea", "spec": spec, "owner": "backend-engineer",
-                "status": "todo", "wave": 1, "deps": [], "packet": f"{self.prefix}packets/T-01.json",
+                "status": "todo", "wave": 1, "deps": [], "packet": f"{ref}packets/T-01.json",
                 "signatures_required": ["qa-lead"], "signatures": {"qa-lead": None}}
         (self.state / "board.json").write_text(
             json.dumps({"_doc": "x", "updated_at": "2026-01-01", "progress": "", "tasks": [task]}),
@@ -69,10 +75,10 @@ class LayoutCase:
 
     def test_board_add_writes_repo_relative_packet(self) -> None:
         result = self.orch("board", "add", "T-02", "--title", "otra", "--spec",
-                           f"{self.prefix}specs/f.spec.yaml", "--owner", "backend-engineer", "--wave", "1")
+                           "specs/f.spec.yaml", "--owner", "backend-engineer", "--wave", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
         board = json.loads((self.state / "board.json").read_text(encoding="utf-8"))
-        self.assertEqual(board["tasks"][-1]["packet"], f"{self.prefix}packets/T-02.json")
+        self.assertEqual(board["tasks"][-1]["packet"], "packets/T-02.json")
 
     def test_packet_new_paths_are_repo_relative(self) -> None:
         result = self.orch("packet", "new", "T-01")
@@ -82,6 +88,7 @@ class LayoutCase:
         self.assertIn(f"{self.prefix}memory/backend-engineer.yaml", must)
         self.assertIn(f"{self.prefix}docs/planning/tasks/T-01.yaml", must)
         self.assertIn(f"{self.prefix}docs/planning/tasks/_common.yaml", must)
+        self.assertIn(f"{self.prefix}specs/f.spec.yaml", must)  # el worker lee desde la raíz del repo
         self.assertEqual(packet["write"], ["db/migrations/**"])
         if not self.STATE:
             self.assertFalse((self.repo / "knowledge").exists())
@@ -98,7 +105,7 @@ class LayoutCase:
 
     def test_tickets_list(self) -> None:
         result = self.orch("ticket", "new", "UI-100", "--title", "Rota", "--severity", "S3",
-                           "--spec", f"{self.prefix}specs/f.spec.yaml", "--what", "algo")
+                           "--spec", "specs/f.spec.yaml", "--what", "algo")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(list((self.state / "tickets").glob("UI-100-*.yaml")))
         listed = self.orch("tickets", "list", "--open")
@@ -113,13 +120,30 @@ class LayoutCase:
         self.orch("packet", "new", "T-01")
         packet = self.state / "packets" / "T-01.json"
         data = json.loads(packet.read_text(encoding="utf-8"))
-        data.update({"role": "backend-engineer", "spec": f"{self.prefix}specs/f.spec.yaml"})
+        data.update({"role": "backend-engineer"})
         packet.write_text(json.dumps(data), encoding="utf-8")
         result = subprocess.run(
             [sys.executable, str(BOARD), "lint", "--board", str(self.state / "board.json")],
             capture_output=True, text=True, encoding="utf-8", cwd=str(self.repo),
         )
-        self.assertNotIn("no existe", result.stdout + result.stderr, result.stdout + result.stderr)
+        self.assertNotIn("no encuentro", result.stdout + result.stderr, result.stdout + result.stderr)
+        self.assertNotIn("especificación", result.stdout + result.stderr, result.stdout + result.stderr)
+
+    def test_authz_state_paths_follow_the_layout(self) -> None:
+        patterns = authz.materialized_paths("spec", self.repo)
+        self.assertEqual(patterns, [f"{self.prefix}specs/**"])
+        self.assertEqual(authz.materialized_paths("product-code", self.repo), [])
+        self.assertEqual(authz.permission_errors(
+            {"categories": {"spec": "read"}}, "backend-engineer"), [])
+
+    def test_session_spec_path_resolves_against_state_root(self) -> None:
+        old = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, old)
+        got = session.spec_path("specs/f.spec.yaml")
+        self.assertEqual(got, (self.state / "specs" / "f.spec.yaml").resolve())
+        got = session.spec_path(f"{self.prefix}specs/f.spec.yaml")
+        self.assertEqual(got, (self.state / "specs" / "f.spec.yaml").resolve())
 
     def test_worktree_is_created_under_repo_root(self) -> None:
         git = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a],
@@ -154,6 +178,10 @@ class KnowledgeLayout(LayoutCase, unittest.TestCase):
     def test_config_without_state_means_classic(self) -> None:
         (self.repo / ".agent-team.json").write_text("{}", encoding="utf-8")
         self.assertNotEqual(self.orch("board", "list").returncode, 0)  # el estado sigue en knowledge/
+
+
+class KnowledgePrefixedRefs(KnowledgeLayout):
+    PREFIXED = True
 
 
 if __name__ == "__main__":

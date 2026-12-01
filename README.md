@@ -39,12 +39,18 @@ tests/                 verifica las herramientas del sistema; no se entrega al p
 
 Por defecto el tablero, `docs/`, `packets/`, `tickets/`, `specs/` y `memory/` viven en la raíz
 del repo. Un producto que prefiera separarlos del código declara en esa raíz
-`.agent-team.json` con `{"state": "knowledge"}` (ruta relativa al repo). Las herramientas buscan
-entonces el estado ahí (`--board`, `--lots` y los packets se resuelven contra esa carpeta), pero el
-código, los worktrees y el write set siguen relativos a la raíz del repo, y las rutas que el kit
-escribe dentro de un packet (`knowledge/memory/<rol>.yaml`, `knowledge/docs/planning/tasks/<ID>.yaml`)
-llevan el prefijo para que el worker las lea tal cual. Sin el fichero nada cambia. Los textos de
-los prompts y plantillas siguen diciendo `memory/<rol>.yaml`, `specs/…`: léanse bajo esa carpeta.
+`.agent-team.json` con `{"state": "knowledge"}` (ruta relativa al repo). Sin el fichero nada
+cambia. Con él:
+
+- **Toda ruta de estado de estos documentos** (`memory/<rol>.yaml`, `specs/…`, `tickets/…`,
+  `packets/…`, `board.json`, `docs/planning/…`) es relativa a la carpeta de estado. Las rutas
+  guardadas en tablero, fichas y tickets también; se tolera que lleven ya el prefijo
+  (`knowledge/specs/x`), así que el estado se mueve con `git mv` sin reescribir datos.
+- Código, worktrees y write sets siguen relativos a la raíz del repo.
+- Lo que el kit escribe para que lo lea un worker (cuyo cwd es la raíz del repo) lleva el
+  prefijo: `knowledge/memory/<rol>.yaml`, `knowledge/docs/planning/tasks/<ID>.yaml`.
+- `permissions.json` marca con `"state": true` las categorías que son estado y
+  `authz.materialized_paths` les aplica el prefijo al consultarlas.
 
 ## Formatos
 

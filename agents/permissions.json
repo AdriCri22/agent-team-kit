@@ -13,11 +13,13 @@
     },
     "spec": {
       "description": "Especificaciones de funcionalidad. Las lee todo el mundo: de ellas salen implementación, pruebas y vista.",
-      "materializa": "specs/**"
+      "materializa": "specs/**",
+      "state": true
     },
     "decision": {
       "description": "Decisiones de arquitectura y de producto.",
-      "materializa": "docs/decisions/**"
+      "materializa": "docs/decisions/**",
+      "state": true
     },
     "product-code": {
       "description": "Implementación de producto.",

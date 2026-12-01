@@ -180,8 +180,8 @@ def packet_from_task(root: pathlib.Path, task_id: str, role_override: str | None
         f"{kit}/cards/{role}.yaml",
         f"{sp(root)}memory/{role}.yaml",
         f"{kit}/policy/delivery.yaml",
-        ficha.get("spec"),
-        ficha.get("common_rules") or f"{sp(root)}docs/planning/tasks/_common.yaml",
+        layout.to_repo_path(root, ficha["spec"]) if ficha.get("spec") else None,
+        layout.to_repo_path(root, ficha.get("common_rules") or "docs/planning/tasks/_common.yaml"),
         f"{sp(root)}docs/planning/tasks/{task_id}.yaml",
     ]
     must = [item for item in must if item]
@@ -195,7 +195,7 @@ def packet_from_task(root: pathlib.Path, task_id: str, role_override: str | None
         "title": ficha.get("title"),
         "role": role,
         "independent": False,
-        "spec": ficha.get("spec"),
+        "spec": layout.to_repo_path(root, ficha["spec"]) if ficha.get("spec") else None,
         "acceptance_refs": ficha.get("acceptance_refs") or [],
         "session": {"mode": "new", "id": None},
         "read": {
@@ -305,7 +305,7 @@ def cmd_board_add(args) -> int:
         "deps": split_csv(args.deps),
         "branch": args.branch,
         "pr": args.pr,
-        "packet": args.packet or f"{sp(root)}packets/{args.task}.json",
+        "packet": args.packet or f"packets/{args.task}.json",
         "signatures_required": signatures,
         "signatures": {role: None for role in signatures},
         "progress": "planned",
@@ -846,7 +846,7 @@ def _spec_ok(root: pathlib.Path, raw: str | None, cache: dict) -> str | None:
         return "sin especificación"
     if raw in cache:
         return cache[raw]
-    path = root / raw
+    path = layout.resolve_state(root, raw)
     problem = None
     if not path.is_file():
         problem = f"no existe {raw}"
@@ -876,7 +876,7 @@ def task_blockers(root: pathlib.Path, by_id: dict, task: dict, inside: set[str],
     if problem:
         reasons.append(problem)
     packet = task.get("packet")
-    if not packet or not (root / packet).is_file():
+    if not packet or not layout.resolve_state(root, packet).is_file():
         reasons.append("sin packet")
     if not task_file(root, str(task.get("task"))).is_file():
         reasons.append("sin ficha")

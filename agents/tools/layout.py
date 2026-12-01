@@ -47,6 +47,27 @@ def state_prefix(repo_root: pathlib.Path) -> str:
     return f"{sub}/" if sub else ""
 
 
+def strip_state_prefix(repo_root: pathlib.Path, raw: str) -> str:
+    """Quita el prefijo de estado de una ruta guardada (tolera `knowledge/specs/x`)."""
+    prefix = state_prefix(repo_root)
+    return raw[len(prefix):] if prefix and raw.replace("\\", "/").startswith(prefix) else raw
+
+
+def resolve_state(repo_root: pathlib.Path, raw: str) -> pathlib.Path:
+    """Ruta guardada DENTRO de un fichero de estado (tablero, ficha, ticket): relativa al estado."""
+    path = pathlib.Path(raw)
+    if path.is_absolute():
+        return path
+    return state_root(repo_root) / strip_state_prefix(repo_root, raw)
+
+
+def to_repo_path(repo_root: pathlib.Path, raw: str) -> str:
+    """Ruta de estado reescrita relativa a la raíz del repo, para que la lea un worker."""
+    if pathlib.Path(raw).is_absolute():
+        return raw
+    return f"{state_prefix(repo_root)}{strip_state_prefix(repo_root, raw)}"
+
+
 def roots(repo_root: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     return repo_root, state_root(repo_root)
 

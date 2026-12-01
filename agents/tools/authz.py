@@ -30,6 +30,22 @@ def load_permissions() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def materialized_paths(category: str, repo_root: pathlib.Path) -> list[str]:
+    """Patrones de ruta (relativos a la raíz del repo) que materializan una categoría de estado.
+
+    `permissions.json` los declara una sola vez, sin prefijo, con `"state": true` (el patrón es su `materializa`); aquí se les
+    aplica el prefijo de `.agent-team.json` si el producto lo declara. Las categorías que no son
+    estado (código, tests, diseño) no devuelven nada: su superficie la fija el mapa de dominios.
+    """
+    from layout import state_prefix
+
+    entry = (load_permissions().get("categories") or {}).get(category) or {}
+    if not entry.get("state"):
+        return []
+    prefix = state_prefix(repo_root)
+    return [f"{prefix}{entry['materializa']}"]
+
+
 def permission_errors(packet: dict, role: str) -> list[str]:
     """Comprueba que el packet no pide más de lo que la matriz concede al rol.
 

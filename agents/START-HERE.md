@@ -17,6 +17,10 @@ los roles:
 | Tablero | `templates/backlog.json` | `orchestrator` |
 | Packets | `templates/packet.json` | `orchestrator` |
 
+Si el producto declara `.agent-team.json` (`{"state": "knowledge"}`), toda ruta de estado de este
+documento y de las plantillas (`memory/…`, `specs/…`, `tickets/…`, `packets/…`, `board.json`,
+`docs/planning/…`) es relativa a esa carpeta. Véase el README del sistema.
+
 Si para arrancar has tenido que editar un rol, lo que faltaba era un documento de
 instanciación.
 

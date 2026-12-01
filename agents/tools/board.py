@@ -28,7 +28,7 @@ import sys
 import yaml
 
 from authz import permission_errors
-from layout import find_repo_root
+from layout import find_repo_root, strip_state_prefix
 from paths import is_literal, path_pattern
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -51,6 +51,10 @@ def resolve(raw: str, base: pathlib.Path) -> pathlib.Path:
     path = pathlib.Path(raw)
     if path.is_absolute():
         return path
+    # Las rutas guardadas en el tablero son relativas al estado; se tolera el prefijo `knowledge/`.
+    repo = find_repo_root(base)
+    if repo is not None:
+        path = pathlib.Path(strip_state_prefix(repo, raw))
     beside_board = (base / path).resolve()
     return beside_board if beside_board.exists() else (PROJECT_ROOT / path).resolve()
 
@@ -363,9 +367,7 @@ def main() -> int:
         print("el tablero no es un objeto JSON", file=sys.stderr)
         return 2
 
-    # Con `.agent-team.json` las rutas del tablero (packet, spec) son relativas a la raíz del repo.
-    base = find_repo_root(board_path.parent) or board_path.parent
-    errors = lint(board, base)
+    errors = lint(board, board_path.parent)
     if errors:
         print(f"{len(errors)} violación(es) en el tablero:")
         for error in errors:
