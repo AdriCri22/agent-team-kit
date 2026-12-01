@@ -25,6 +25,7 @@ agents/
   cards/<rol>.yaml     versión de ~1 KB que carga el worker
   templates/           todo lo que se rellena al instanciar
   tools/authz.py       comprobación de permisos compartida por check, verify y board
+  tools/layout.py      dónde vive el estado del producto (`.agent-team.json`)
   tools/paths.py       patrones de ruta del write set: * no cruza /, ** sí
   tools/board.py       valida el tablero: estados, firmas, dependencias y solapes
   tools/validate.py    valida formato, coherencia y permisos del sistema
@@ -33,6 +34,17 @@ specs/                 una especificación por funcionalidad, visible para todos
 tests/                 verifica las herramientas del sistema; no se entrega al producto
 .github/workflows/     valida documentos y ejecuta los tests en cada PR
 ```
+
+### Estado en una subcarpeta
+
+Por defecto el tablero, `docs/`, `packets/`, `tickets/`, `specs/` y `memory/` viven en la raíz
+del repo. Un producto que prefiera separarlos del código declara en esa raíz
+`.agent-team.json` con `{"state": "knowledge"}` (ruta relativa al repo). Las herramientas buscan
+entonces el estado ahí (`--board`, `--lots` y los packets se resuelven contra esa carpeta), pero el
+código, los worktrees y el write set siguen relativos a la raíz del repo, y las rutas que el kit
+escribe dentro de un packet (`knowledge/memory/<rol>.yaml`, `knowledge/docs/planning/tasks/<ID>.yaml`)
+llevan el prefijo para que el worker las lea tal cual. Sin el fichero nada cambia. Los textos de
+los prompts y plantillas siguen diciendo `memory/<rol>.yaml`, `specs/…`: léanse bajo esa carpeta.
 
 ## Formatos
 

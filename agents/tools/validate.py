@@ -25,6 +25,8 @@ import sys
 
 import yaml
 
+import layout
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ROLES = ROOT / "agents" / "roles"
 CARDS = ROOT / "agents" / "cards"
@@ -95,11 +97,12 @@ def run_product(product: pathlib.Path, board: str | None, system: pathlib.Path |
             )
             return 2
 
+    state = layout.state_root(product)
     board_path = pathlib.Path(board) if board else pathlib.Path(
-        "board.json" if (product / "board.json").is_file() else "backlog.json"
+        "board.json" if (state / "board.json").is_file() else "backlog.json"
     )
     if not board_path.is_absolute():
-        board_path = product / board_path
+        board_path = state / board_path
     if not board_path.is_file():
         print(f"no encuentro el tablero '{board_path}' (usa --board <ruta>)", file=sys.stderr)
         return 2

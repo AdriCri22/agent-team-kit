@@ -33,6 +33,10 @@ import unicodedata
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))  # importable también por ruta
+
+import layout  # noqa: E402
+
 KIT_ROOT = pathlib.Path(__file__).resolve().parents[2]
 STATUSES = ["todo", "in_progress", "blocked", "review", "done"]
 SEVERITIES = ["S1", "S2", "S3", "S4"]
@@ -44,9 +48,20 @@ DEFAULT_SIGNATURES = ["tech-lead-backend", "qa-lead", "product-owner"]
 
 def product_root(raw: str | None) -> pathlib.Path:
     root = pathlib.Path(raw).resolve() if raw else pathlib.Path.cwd().resolve()
-    if not (root / "board.json").is_file() and not (root / "docs").is_dir():
+    state = layout.state_root(root)
+    if not (state / "board.json").is_file() and not (state / "docs").is_dir():
         raise SystemExit(f"'{root}' no parece la raíz del producto (sin board.json ni docs/)")
     return root
+
+
+def state_root(root: pathlib.Path) -> pathlib.Path:
+    """Donde vive el estado del orquestador (la raíz del repo salvo `.agent-team.json`)."""
+    return layout.state_root(root)
+
+
+def sp(root: pathlib.Path) -> str:
+    """Prefijo de estado para rutas que se escriben en packets: relativas a la raíz del repo."""
+    return layout.state_prefix(root)
 
 
 def kit_prefix(root: pathlib.Path) -> str:
@@ -63,7 +78,7 @@ def tools_dir(root: pathlib.Path) -> pathlib.Path:
 
 def board_path(root: pathlib.Path, raw: str | None) -> pathlib.Path:
     path = pathlib.Path(raw) if raw else pathlib.Path("board.json")
-    return path if path.is_absolute() else root / path
+    return path if path.is_absolute() else state_root(root) / path
 
 
 # --------------------------------------------------------------------------- tablero
@@ -140,7 +155,7 @@ def require_roles(roles: list[str]) -> None:
 
 
 def task_file(root: pathlib.Path, task_id: str) -> pathlib.Path:
-    return root / "docs" / "planning" / "tasks" / f"{task_id}.yaml"
+    return state_root(root) / "docs" / "planning" / "tasks" / f"{task_id}.yaml"
 
 
 def read_task_file(root: pathlib.Path, task_id: str) -> dict:
@@ -163,11 +178,11 @@ def packet_from_task(root: pathlib.Path, task_id: str, role_override: str | None
     kit = f"{prefix}/agents" if prefix else "agents"
     must = [
         f"{kit}/cards/{role}.yaml",
-        f"memory/{role}.yaml",
+        f"{sp(root)}memory/{role}.yaml",
         f"{kit}/policy/delivery.yaml",
         ficha.get("spec"),
-        ficha.get("common_rules") or "docs/planning/tasks/_common.yaml",
-        f"docs/planning/tasks/{task_id}.yaml",
+        ficha.get("common_rules") or f"{sp(root)}docs/planning/tasks/_common.yaml",
+        f"{sp(root)}docs/planning/tasks/{task_id}.yaml",
     ]
     must = [item for item in must if item]
     return {
@@ -201,7 +216,7 @@ def packet_from_task(root: pathlib.Path, task_id: str, role_override: str | None
 
 
 def tickets_dir(root: pathlib.Path) -> pathlib.Path:
-    return root / "tickets"
+    return state_root(root) / "tickets"
 
 
 def read_ticket(path: pathlib.Path) -> dict:
@@ -290,7 +305,7 @@ def cmd_board_add(args) -> int:
         "deps": split_csv(args.deps),
         "branch": args.branch,
         "pr": args.pr,
-        "packet": args.packet or f"packets/{args.task}.json",
+        "packet": args.packet or f"{sp(root)}packets/{args.task}.json",
         "signatures_required": signatures,
         "signatures": {role: None for role in signatures},
         "progress": "planned",
@@ -425,7 +440,7 @@ def cmd_packet_new(args) -> int:
     packet = packet_from_task(root, args.task, args.role)
     if args.must:
         packet["read"]["must"].extend(split_csv(args.must))
-    out = pathlib.Path(args.out) if args.out else root / "packets" / f"{args.task}.json"
+    out = pathlib.Path(args.out) if args.out else state_root(root) / "packets" / f"{args.task}.json"
     if out.exists() and not args.force:
         raise SystemExit(f"'{out}' ya existe (usa --force)")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -519,7 +534,7 @@ def cmd_ticket_close(args) -> int:
 
 def cmd_gates(args) -> int:
     root = product_root(args.root)
-    packet_path = pathlib.Path(args.packet) if args.packet else root / "packets" / f"{args.task}.json"
+    packet_path = pathlib.Path(args.packet) if args.packet else state_root(root) / "packets" / f"{args.task}.json"
     if not packet_path.is_file():
         raise SystemExit(f"no encuentro el packet '{packet_path}'")
     packet = json.loads(packet_path.read_text(encoding="utf-8"))
@@ -571,7 +586,7 @@ def cmd_gates(args) -> int:
 def cmd_pr_body(args) -> int:
     root = product_root(args.root)
     ficha = read_task_file(root, args.task)
-    packet_path = root / "packets" / f"{args.task}.json"
+    packet_path = state_root(root) / "packets" / f"{args.task}.json"
     packet = {}
     if packet_path.is_file():
         packet = json.loads(packet_path.read_text(encoding="utf-8"))
@@ -763,7 +778,7 @@ def cmd_close_task(args) -> int:
         str(tools / "session.py"),
         "verify",
         "--packet",
-        str(pathlib.Path(args.packet) if args.packet else root / "packets" / f"{args.task}.json"),
+        str(pathlib.Path(args.packet) if args.packet else state_root(root) / "packets" / f"{args.task}.json"),
         "--branch",
         args.branch,
     ]
@@ -780,7 +795,7 @@ def cmd_close_task(args) -> int:
     append_progress(board, f"{args.task} cerrada ({task.get('pr') or 'sin PR'}).")
     write_board(path, board)
 
-    memory = args.memory or f"memory/{owner}.yaml"
+    memory = args.memory or f"{sp(root)}memory/{owner}.yaml"
     close = [
         sys.executable,
         str(tools / "session.py"),
@@ -875,9 +890,9 @@ def cmd_ready(args) -> int:
     tasks = board.get("tasks") or []
     by_id = {str(task.get("task")): task for task in tasks}
     cache: dict = {}
-    lots_path = pathlib.Path(args.lots) if args.lots else root / "docs" / "planning" / "lots.yaml"
+    lots_path = pathlib.Path(args.lots) if args.lots else state_root(root) / "docs" / "planning" / "lots.yaml"
     if not lots_path.is_absolute():
-        lots_path = root / lots_path
+        lots_path = state_root(root) / lots_path
     report: dict = {"lanes": {}, "tasks": []}
 
     if lots_path.is_file():

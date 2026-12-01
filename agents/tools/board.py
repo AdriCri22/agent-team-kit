@@ -28,6 +28,7 @@ import sys
 import yaml
 
 from authz import permission_errors
+from layout import find_repo_root
 from paths import is_literal, path_pattern
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -362,7 +363,9 @@ def main() -> int:
         print("el tablero no es un objeto JSON", file=sys.stderr)
         return 2
 
-    errors = lint(board, board_path.parent)
+    # Con `.agent-team.json` las rutas del tablero (packet, spec) son relativas a la raíz del repo.
+    base = find_repo_root(board_path.parent) or board_path.parent
+    errors = lint(board, base)
     if errors:
         print(f"{len(errors)} violación(es) en el tablero:")
         for error in errors:
